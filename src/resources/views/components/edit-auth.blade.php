@@ -1,7 +1,12 @@
-{{--
-    src/resources/views/components/edit-auth.blade.php
---}}
-@props(['meta', 'skin' => null])
+{{-- src/resources/views/components/edit-auth.blade.php --}}
+@props([
+    'meta' => null,
+    'skin' => null,
+])
+
+@php
+    $meta = $meta ?? app('meta');
+@endphp
 
 @auth
     @if (Auth::user()->hasRole('administrator'))

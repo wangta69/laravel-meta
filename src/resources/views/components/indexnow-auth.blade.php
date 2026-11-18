@@ -1,4 +1,12 @@
 {{-- resources/views/components/indexnow-auth.blade.php --}}
+@props([
+    'meta' => null,
+])
+
+@php
+    $meta = $meta ?? app('meta');
+@endphp
+
 @auth
     {{-- 1. 관리자인지 확인 --}}
     @if (Auth::user()->hasRole('administrator'))
