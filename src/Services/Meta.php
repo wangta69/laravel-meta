@@ -61,9 +61,9 @@ class Meta
 
         $meta = mMeta::firstOrCreate(['name' => $route_name, 'params' => json_encode($route_params)]);
         $this->id = $meta->id;
-        $this->title = $meta->title;
-        $this->keywords = $meta->keywords;
-        $this->description = $meta->description;
+        $this->title = $this->sanitizeText($meta->title);
+        $this->keywords = $this->sanitizeText($meta->keywords);
+        $this->description = $this->sanitizeText($meta->description);
 
         $this->created_at = $meta->created_at;
         $this->updated_at = $meta->updated_at;
@@ -105,7 +105,7 @@ class Meta
     public function title($title)
     {
         if ($title) {
-            $this->title = $title;
+            $this->title = $this->sanitizeText($title);
         }
 
         return $this;
@@ -114,7 +114,7 @@ class Meta
     public function keywords($keywords)
     {
         if ($keywords) {
-            $this->keywords = $keywords;
+            $this->keywords = $this->sanitizeText($keywords);
         }
 
         return $this;
@@ -260,7 +260,7 @@ class Meta
         $result = $base;
 
         if (! empty($data)) {
-            $dataString = implode(', ', array_slice($data, 0, 3)); // 최대 3개까지만
+            $dataString = implode(', ', array_slice($data, 0, 3));
             if ($template && str_contains($template, ':data')) {
                 $result .= ' '.str_replace(':data', $dataString, $template);
             } else {
@@ -272,8 +272,7 @@ class Meta
             $result .= ' '.$suffix;
         }
 
-        // 불필요한 연속 공백 및 쉼표 정리
-        $this->description = Str::squish(trim($result));
+        $this->description = $this->sanitizeText($result);
 
         return $this;
     }
@@ -452,7 +451,7 @@ class Meta
                 }
             }
         }
-        $this->keywords = implode(',', $keywords);
+        $this->keywords = $this->sanitizeText(implode(',', $keywords));
 
         return $this;
     }
@@ -460,7 +459,7 @@ class Meta
     public function description($description)
     {
         if ($description) {
-            $this->description = $description;
+            $this->description = $this->sanitizeText($description);
         }
 
         return $this;
@@ -592,7 +591,12 @@ class Meta
             }
 
             switch ($key) {
-                case 'id': case 'path': case 'created_at': case 'updated_at':
+                case 'id':
+                case 'path':
+                case 'created_at':
+                case 'updated_at':
+                case 'canonical':
+                case 'structuredDataType':
                     break;
                 case 'description':
                     $meta[$key] = $value;
@@ -860,5 +864,27 @@ class Meta
         }
 
         return $schema;
+    }
+
+    /**
+     * 메타 태그(title, description, keywords)용 순수 텍스트 정제
+     */
+    private function sanitizeText(?string $text): string
+    {
+        if (empty($text)) {
+            return '';
+        }
+
+        // 1. HTML 엔티티 디코딩 (&lt;p&gt; -> <p>, &nbsp; -> 공백 등)
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+
+        // 2. 줄바꿈/블록 태그가 붙어있는 경우 단어가 이어지지 않도록 공백 삽입 후 태그 제거
+        $text = preg_replace('/<(br|p|div|li|h[1-6]|tr)[^>]*>/i', ' ', $text);
+        $text = strip_tags($text);
+
+        // 3. non-breaking space(&nbsp;) 및 연속 공백/줄바꿈 정리
+        $text = str_replace("\xC2\xA0", ' ', $text);
+
+        return Str::squish($text);
     }
 }
