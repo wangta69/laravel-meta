@@ -195,6 +195,8 @@ class Meta
             }
         }
 
+        $this->syncCanonicalToStructuredData();
+
         return $this;
     }
 
@@ -436,6 +438,7 @@ class Meta
 
         // null 값 필터링 및 정규화
         $this->normalizeStructuredData();
+        $this->syncCanonicalToStructuredData();
 
         return $this;
     }
@@ -547,6 +550,9 @@ class Meta
 
     public function toArray()
     {
+
+        // 뷰 렌더링 직전 canonical과 structuredData 최종 동기화
+        $this->syncCanonicalToStructuredData();
 
         // og:url이 별도로 설정되지 않았다면, 현재 페이지의 Full URL(파라미터 포함)을 기본값으로 설정
         if (! isset($this->og->url)) {
@@ -886,5 +892,58 @@ class Meta
         $text = str_replace("\xC2\xA0", ' ', $text);
 
         return Str::squish($text);
+    }
+
+    /**
+     * 설정된 canonical URL이 있다면 Product 스키마의 offers.url을 동기화합니다.
+     */
+    private function syncCanonicalToStructuredData(): void
+    {
+        if (! $this->canonical || empty($this->structuredData)) {
+            return;
+        }
+
+        $this->applyCanonicalToSchema($this->structuredData);
+    }
+
+    /**
+     * 단일 스키마, 다중 배열, @graph 구조를 모두 대응하여 offers.url을 canonical로 교체합니다.
+     */
+    private function applyCanonicalToSchema(array &$schema): void
+    {
+        // 1. @graph 구조인 경우
+        if (isset($schema['@graph']) && is_array($schema['@graph'])) {
+            foreach ($schema['@graph'] as &$item) {
+                if (is_array($item)) {
+                    $this->applyCanonicalToSchema($item);
+                }
+            }
+
+            return;
+        }
+
+        // 2. 순수 숫자 인덱스 다중 배열인 경우
+        if (isset($schema[0]) && is_array($schema[0])) {
+            foreach ($schema as &$item) {
+                if (is_array($item)) {
+                    $this->applyCanonicalToSchema($item);
+                }
+            }
+
+            return;
+        }
+
+        // 3. Product 스키마의 offers.url 교체
+        if (($schema['@type'] ?? null) === 'Product' && isset($schema['offers'])) {
+            if (isset($schema['offers'][0]) && is_array($schema['offers'][0])) {
+                foreach ($schema['offers'] as &$offer) {
+                    if (is_array($offer)) {
+                        $offer['url'] = $this->canonical;
+                    }
+                }
+            } elseif (is_array($schema['offers'])) {
+                $schema['offers']['url'] = $this->canonical;
+            }
+        }
     }
 }
